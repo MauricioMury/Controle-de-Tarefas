@@ -40,7 +40,7 @@ Status permitidos: `PENDENTE`, `ANDAMENTO`, `CONCLUÍDO`.
 | 1 | Minhas Tarefas: itens por página | Paginação correta e Início sem os filtros de Minhas Tarefas | CONCLUÍDO | 5.0.1 |
 | 2 | Navegação entre telas | Voltar à tela de origem após salvar e manter os filtros do Calendário | CONCLUÍDO | 5.0.2 |
 | 3 | Datas da tarefa | "Criada em", data de início, atraso e seletor "Ver por: Meta / Início / Criação" no Calendário | CONCLUÍDO | 5.1.0 |
-| 4 | Notificações | Religar o cadastro de lembretes na tarefa e o disparo por e-mail e WhatsApp | ANDAMENTO (4.3 concluída; próxima: 4.4) | 5.2.0 (prevista) |
+| 4 | Notificações | Religar o cadastro de lembretes na tarefa e o disparo por e-mail e WhatsApp | ANDAMENTO (4.4 concluída; próxima: 4.5) | 5.2.0 (prevista) |
 | 5 | Qualidade e dados | Corrigir status com acentuação corrompida, o `DeprecationWarning` de `datetime.utcnow()` e a hora das etapas em UTC | CONCLUÍDO | 5.1.1 |
 | 6 | MCP local de tarefas | Claude Code consulta, cria, altera e conclui tarefas no banco de desenvolvimento | CONCLUÍDO | — (não muda o app) |
 
@@ -159,9 +159,19 @@ CONCLUÍDO em 2026-11-20 10:41 (versão 5.1.0). Evidências em `roadmap-historic
 
 ### Tarefa 4.4 — Script de disparo dos lembretes por tarefa
 
-- Status: PENDENTE
+- Status: CONCLUÍDO
+- Início: 2026-12-20 20:21 · Término: 2026-12-20 20:41 · Duração: 20 min (lembrete recebido no WhatsApp e aprovado por Mauricio)
 - Escopo: modo `lembretes` no mesmo `enviar_notificacoes.py`: comando (ex.: `python enviar_notificacoes.py`) que busca tarefas pendentes com lembrete vencido e não enviado, envia pelos canais da tarefa usando `notificacoes.py` e marca `notif_*_enviada_*` por canal. Em caso de falha, reenvia só no canal que falhou. Tarefa concluída não notifica. Logs sem e-mail, número ou apikey.
 - Testes: unitários com envio simulado (sem SMTP/HTTP real): marca enviado, não reenvia, respeita o canal da tarefa, falha num canal não marca o outro, tarefa concluída é ignorada.
+- Decisão técnica (Claude, confirmada por Mauricio em 2026-12-20): **janela de 24 h**. Lembrete vencido há mais de 24 h não é enviado (nem marcado), porque a tela aceita lembrete no passado e ele não deve disparar meses depois. Dentro da janela, o canal que falhou é tentado de novo a cada execução.
+- Resultado:
+  - `notificacoes.py`, `montar_notificacao`: texto com 🎯 Meta e ▶️ Início (só com data de início; hora só quando houver). Corrige o erro com hora de início vazia (`hora_inicio.strftime` em `None`) e a categoria, que saía como `<Categoria ...>` (era o objeto da relação; agora o nome, com `categoria_legado` como reserva).
+  - `enviar_notificacoes.py lembretes [--usuario <nome>]`: tarefas pendentes com lembrete 1 ou 2 vencido (`<=` agora em São Paulo, sem fuso, como a tela grava), pelos canais da tarefa, para o perfil do dono (confere `tenant_id` do dono). Marca `notif_<canal>_enviada_<n>` por canal; canal sem configuração no perfil não é marcado. Grava a cada tarefa. Saída 1 se algum envio falhou.
+- Testes: `tests_notificacoes.py` +12 (29 no total). `MontarNotificacaoTestCase` (3): com início e hora; sem data de início não mostra início nem hora antiga; início sem hora. `EnviarLembretesTestCase` (9): canal ambos envia nos dois e marca; não reenvia; respeita o canal da tarefa; falha num canal marca só o outro e a próxima execução tenta só o que falhou; concluída, futuro e fora da janela ignorados; lembrete 2 independente do 1; canal sem configuração não marca; cada tarefa vai para o perfil do dono; filtro `--usuario`. Suíte `tests_e2e_crud tests_e2e_security tests_mcp_tarefas tests_notificacoes` com `-W error::DeprecationWarning` → 139 testes OK (2026-12-20 20:23).
+- Banco de desenvolvimento: `lembretes` rodou sem nada a enviar (os 6 lembretes existentes são de tarefas concluídas, já enviados em maio/2026) (2026-12-20 20:23).
+- Janela de 24 h confirmada por Mauricio (2026-12-20 20:38).
+- Teste real local (2026-12-20 20:38–20:40): tarefa **539** "Teste lembrete" criada pelo MCP (canal WhatsApp, lembrete 1 às 20:40). Às 20:38 → nada enviado (lembrete futuro); às 20:40 → "Lembrete 1 da tarefa 539 enviado por whatsapp" (CallMeBot 200); nova execução → nada reenviado. Tarefa 539 concluída depois.
+- Mauricio confirmou o recebimento e aprovou o texto (2026-12-20 20:41). Agendamento de hora em hora no PythonAnywhere fica na Tarefa 4.5.
 
 ### Tarefa 4.5 — Teste real de envio e agendamento no PythonAnywhere
 

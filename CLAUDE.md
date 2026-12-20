@@ -66,7 +66,7 @@ Toda consulta precisa filtrar por `tenant_id` **e** `user_id` do usuário logado
 [notificacoes.py](notificacoes.py) (e-mail via SMTP, WhatsApp via CallMeBot) só é usado pelo script [enviar_notificacoes.py](enviar_notificacoes.py), fora do app web. O context processor ainda fixa `notifications_enabled: False`.
 
 - **Resumo da manhã** (Tarefa 4.3): `python enviar_notificacoes.py resumo --usuario <nome>` (`--previa` só mostra, `--forcar` reenvia). Vai por WhatsApp; se falhar ou faltar no perfil, por e-mail. `user.resumo_enviado_em` (data em São Paulo) impede repetir no mesmo dia. No PythonAnywhere o agendador usa UTC: 05:00 de São Paulo = 08:00 UTC.
-- **Lembretes por tarefa** (Tarefa 4.4, pendente): os campos `notif_*` de `Tarefa` são gravados pelos formulários, mas nada dispara o envio ainda, apesar do que diz o README.
+- **Lembretes por tarefa** (Tarefa 4.4): `python enviar_notificacoes.py lembretes [--usuario <nome>]`, de hora em hora. `notif_datetime_1/2` são gravados no horário de São Paulo sem fuso e comparados com o agora de São Paulo. Envia pelos canais de `notif_canal` para o perfil do dono e marca `notif_<canal>_enviada_<n>` por canal. Lembrete vencido há mais de 24 h (`JANELA_LEMBRETE`) não é enviado.
 - `NOTIF_EMAIL_REMETENTE`/`NOTIF_EMAIL_SENHA_APP` são lidas na hora do envio, porque o `.env` só é carregado ao importar `app.py`. Logs de envio não podem conter número, e-mail, apikey nem a mensagem da exceção (pode trazer a URL do CallMeBot).
 - Testes em [tests_notificacoes.py](tests_notificacoes.py), sempre com envio simulado (sem SMTP/HTTP real).
 

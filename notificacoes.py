@@ -156,19 +156,25 @@ def montar_notificacao(tarefa) -> tuple[str, str]:
     Retorna:
         (assunto, corpo_texto)
     """
-    hora_fim = ''
-    if tarefa.hora_fim:
-        hora_fim = f' — {tarefa.hora_fim.strftime("%H:%M")}'
-
+    # Etapa 4 (decisão de 2026-11-26): 🎯 Meta e ▶️ Início, este só com data de início.
+    # A hora de início pertence à data de início e é opcional.
     assunto = f'🔔 Lembrete: {tarefa.tarefa}'
 
     linhas = [
         '🔔 Lembrete de Tarefa',
         '',
         f'📌 {tarefa.tarefa}',
-        f'📅 {tarefa.data_meta.strftime("%d/%m/%Y")} às '
-        f'{tarefa.hora_inicio.strftime("%H:%M")}{hora_fim}',
-        f'🏷️  Categoria: {tarefa.categoria}',
+        f'🎯 Meta: {tarefa.data_meta.strftime("%d/%m/%Y")}',
+    ]
+    if tarefa.data_inicio:
+        inicio = tarefa.data_inicio.strftime('%d/%m/%Y')
+        if tarefa.hora_inicio:
+            inicio += f' às {tarefa.hora_inicio.strftime("%H:%M")}'
+        linhas.append(f'▶️ Início: {inicio}')
+
+    categoria = getattr(tarefa.categoria, 'nome', None) or tarefa.categoria_legado
+    linhas += [
+        f'🏷️ Categoria: {categoria}',
         f'⚡ Prioridade: {tarefa.prioridade}',
     ]
 
