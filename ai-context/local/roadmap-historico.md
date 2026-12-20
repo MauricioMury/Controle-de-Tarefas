@@ -221,3 +221,34 @@ Versões anteriores a este roadmap (V4 e V5) estão documentadas em `ai-context/
 - Testes: `HoraEtapaSaoPauloTestCase` em `tests_e2e_crud.py` (2 testes): iniciar às 12:05:30 UTC grava 09:05:30 e concluir às 20:40:10 UTC grava 17:40:10; horas informadas não são sobrescritas. Contra o código antigo: 1 falha. Suíte `tests_e2e_crud tests_e2e_security` com `-W error::DeprecationWarning` → 74 testes OK (2026-11-20 10:55).
 
 ---
+
+## Etapa 6 — MCP local de tarefas
+
+- Status: CONCLUÍDO
+- Início: 2026-12-20 18:33
+- Término: 2026-12-20 18:49 (teste real aprovado por Mauricio)
+- Versão: — (ferramenta de desenvolvimento; não muda o app publicado)
+- Commit: `1e8ce8b` na branch `Desenvolvimento`
+- Decisão de Mauricio (2026-12-20): os lembretes (Tarefas 4.3 e 4.4) ficam para depois; prioridade para o "MVP" em que o Claude entra no sistema, cria e altera tarefas. Começar **local** (banco de desenvolvimento) para testar; produção fica para uma etapa futura, que exigirá API com token no app e testes de IDOR.
+
+### Tarefa 6.1 — Servidor MCP local
+
+- Status: CONCLUÍDO
+- Início: 2026-12-20 18:33 · Término: 2026-12-20 18:49 · Duração: 16 min
+- Escopo: `mcp_tarefas.py` (servidor MCP stdio, pacote `mcp` 2.4.0, `MCPServer`) com as ferramentas `listar_categorias`, `listar_tarefas`, `ver_tarefa`, `criar_tarefa`, `alterar_tarefa` (só os campos informados) e `concluir_tarefa`. Fora do MVP: excluir tarefa e etapas (irreversível; ampliar depois de validar o fluxo).
+- Decisões técnicas:
+  - Cada chamada abre um contexto de requisição do Flask com o usuário logado e reaproveita `dados_tarefa_form`, `montar_tarefa`, `aplicar_dados_tarefa`, `buscar_tarefa_ou_404` e `categorias_do_usuario`: mesmas validações e mesmo filtro por `tenant_id`/`user_id` da tela.
+  - Prioridade e recorrência são validadas no MCP (na tela, os `<select>` garantem os valores). Padrões na criação: `Normal` e `ESPORÁDICO`. Categoria aceita nome (sem diferenciar maiúsculas) ou id.
+  - `concluir_tarefa` repete a regra de `marcar_concluida` (realizado = hoje em São Paulo; hora fim = agora, se vazia), porque a rota não tem helper próprio.
+  - Travas: recusa rodar se `APP_ENV` não for `Desenvolvimento`; usa só o usuário de `MCP_USUARIO` (`.env`, valor `Mauricio`).
+  - Erros de validação viram `ToolError`; no `mcp` 2.x, outras exceções chegam ao cliente sem a mensagem.
+  - Dependência separada em `requirements-mcp.txt` (não instalar no PythonAnywhere). Registro no Claude Code em `.mcp.json` (raiz do projeto).
+- Testes: `tests_mcp_tarefas.py` (17 testes): listar só do usuário, filtros de status/busca/categoria, categorias; não vê, não altera e não conclui tarefa de outro usuário; criar grava campos e `categoria_legado`; criação inválida recusada sem gravar (8 casos, inclusive início depois da meta e canal inválido); não usa categoria de outro usuário; alterar muda só o informado e preserva lembrete e "enviado"; trocar categoria e limpar opcionais; lembrete alterado volta a "não enviado"; alteração inválida não grava; data realizado conclui e limpar reabre; concluir grava realizado e hora fim; usuário inexistente recusado; recusa fora de Desenvolvimento e sem usuário. Suíte `tests_e2e_crud tests_e2e_security tests_mcp_tarefas` com `-W error::DeprecationWarning` → 110 testes OK (2026-12-20 18:39). `tests_mcp_tarefas` reexecutado → 17 testes OK (2026-12-20 18:45).
+- Teste de fumaça pelo protocolo (cliente MCP stdio, só leitura, banco de desenvolvimento): 6 ferramentas listadas; `listar_tarefas` (Pendente) → 46 tarefas; `ver_tarefa` inexistente → erro "Tarefa não encontrada." (2026-12-20 18:38).
+- Teste real numa sessão nova do Claude Code, servidor `tarefas-local` aprovado por Mauricio, banco de desenvolvimento (2026-12-20 18:45–18:47):
+  - Leitura: `listar_categorias` → 13 categorias; `listar_tarefas` (Pendente) → 46 tarefas, com dias de atraso; `ver_tarefa` 184 → dados e progresso das etapas.
+  - Gravação: `criar_tarefa` → tarefa **538** "Teste MCP" (Sistema, meta 2026-12-20, Normal, ESPORÁDICO, canal `ambos`); `alterar_tarefa` → prioridade Importante, demais campos preservados; `concluir_tarefa` → Concluída, realizado 2026-12-20, hora fim 18:47 (São Paulo).
+  - A tarefa 538 ficou no banco de desenvolvimento (o MCP não exclui).
+- Achado: a categoria "Rápida " tem espaço no fim do nome; filtrar por "Rápida" pode não encontrar. Não corrigido (dado do usuário).
+
+---

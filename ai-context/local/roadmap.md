@@ -42,7 +42,7 @@ Status permitidos: `PENDENTE`, `ANDAMENTO`, `CONCLUÍDO`.
 | 3 | Datas da tarefa | "Criada em", data de início, atraso e seletor "Ver por: Meta / Início / Criação" no Calendário | CONCLUÍDO | 5.1.0 |
 | 4 | Notificações | Religar o cadastro de lembretes na tarefa e o disparo por e-mail e WhatsApp | ANDAMENTO (pausada em 2026-12-20, após a 4.2) | 5.2.0 (prevista) |
 | 5 | Qualidade e dados | Corrigir status com acentuação corrompida, o `DeprecationWarning` de `datetime.utcnow()` e a hora das etapas em UTC | CONCLUÍDO | 5.1.1 |
-| 6 | MCP local de tarefas | Claude Code consulta, cria, altera e conclui tarefas no banco de desenvolvimento | ANDAMENTO | — (não muda o app) |
+| 6 | MCP local de tarefas | Claude Code consulta, cria, altera e conclui tarefas no banco de desenvolvimento | CONCLUÍDO | — (não muda o app) |
 
 ## Decisões vigentes
 
@@ -165,26 +165,7 @@ CONCLUÍDO em 2026-11-20 10:56 (versão 5.1.1). Evidências em `roadmap-historic
 
 ## Etapa 6 — MCP local de tarefas
 
-- Status: ANDAMENTO
-- Início: 2026-12-20 18:33
-- Término: —
-- Decisão de Mauricio (2026-12-20): os lembretes (Tarefas 4.3 e 4.4) ficam para depois; prioridade para o "MVP" em que o Claude entra no sistema, cria e altera tarefas. Começar **local** (banco de desenvolvimento) para testar; produção fica para uma etapa futura, que exigirá API com token no app e testes de IDOR.
-
-### Tarefa 6.1 — Servidor MCP local
-
-- Status: ANDAMENTO (aguardando teste real de Mauricio numa sessão nova do Claude Code)
-- Início: 2026-12-20 18:33
-- Escopo: `mcp_tarefas.py` (servidor MCP stdio, pacote `mcp` 2.4.0, `MCPServer`) com as ferramentas `listar_categorias`, `listar_tarefas`, `ver_tarefa`, `criar_tarefa`, `alterar_tarefa` (só os campos informados) e `concluir_tarefa`. Fora do MVP: excluir tarefa e etapas (irreversível; ampliar depois de validar o fluxo).
-- Decisões técnicas:
-  - Cada chamada abre um contexto de requisição do Flask com o usuário logado e reaproveita `dados_tarefa_form`, `montar_tarefa`, `aplicar_dados_tarefa`, `buscar_tarefa_ou_404` e `categorias_do_usuario`: mesmas validações e mesmo filtro por `tenant_id`/`user_id` da tela.
-  - Prioridade e recorrência são validadas no MCP (na tela, os `<select>` garantem os valores). Padrões na criação: `Normal` e `ESPORÁDICO`. Categoria aceita nome (sem diferenciar maiúsculas) ou id.
-  - `concluir_tarefa` repete a regra de `marcar_concluida` (realizado = hoje em São Paulo; hora fim = agora, se vazia), porque a rota não tem helper próprio.
-  - Travas: recusa rodar se `APP_ENV` não for `Desenvolvimento`; usa só o usuário de `MCP_USUARIO` (`.env`, valor `Mauricio`).
-  - Erros de validação viram `ToolError`; no `mcp` 2.x, outras exceções chegam ao cliente sem a mensagem.
-  - Dependência separada em `requirements-mcp.txt` (não instalar no PythonAnywhere). Registro no Claude Code em `.mcp.json` (raiz do projeto).
-- Testes: `tests_mcp_tarefas.py` (17 testes): listar só do usuário, filtros de status/busca/categoria, categorias; não vê, não altera e não conclui tarefa de outro usuário; criar grava campos e `categoria_legado`; criação inválida recusada sem gravar (8 casos, inclusive início depois da meta e canal inválido); não usa categoria de outro usuário; alterar muda só o informado e preserva lembrete e "enviado"; trocar categoria e limpar opcionais; lembrete alterado volta a "não enviado"; alteração inválida não grava; data realizado conclui e limpar reabre; concluir grava realizado e hora fim; usuário inexistente recusado; recusa fora de Desenvolvimento e sem usuário. Suíte `tests_e2e_crud tests_e2e_security tests_mcp_tarefas` com `-W error::DeprecationWarning` → 110 testes OK (2026-12-20 18:39).
-- Teste de fumaça pelo protocolo (cliente MCP stdio, só leitura, banco de desenvolvimento): 6 ferramentas listadas; `listar_tarefas` (Pendente) → 46 tarefas; `ver_tarefa` inexistente → erro "Tarefa não encontrada." (2026-12-20 18:38).
-- Falta: Mauricio abrir uma sessão nova do Claude Code no projeto, aprovar o servidor `tarefas-local` e testar criar, alterar e concluir.
+CONCLUÍDO em 2026-12-20 18:49 (ferramenta de desenvolvimento, sem versão do app). Evidências em `roadmap-historico.md`.
 
 ---
 
