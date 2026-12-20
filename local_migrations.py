@@ -239,6 +239,8 @@ def run_local_migrations(db_path):
             cur.execute('CREATE INDEX IF NOT EXISTS ix_tarefa_tenant_id ON tarefa (tenant_id)')
             # V5.1: data de inicio escolhida pelo usuario (opcional).
             _ensure_column(cur, 'tarefa', 'data_inicio', 'DATE')
+            # V5.2 (Etapa 4): canal dos lembretes por tarefa; existentes ficam com 'ambos'.
+            _ensure_column(cur, 'tarefa', 'notif_canal', "VARCHAR(10) NOT NULL DEFAULT 'ambos'")
 
         users = cur.execute('SELECT id, username, password, tenant_id FROM user').fetchall() if _table_exists(cur, 'user') else []
         now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat(sep=' ', timespec='seconds')

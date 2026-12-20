@@ -19,6 +19,15 @@ Os detalhes de implementação e os testes de cada item ficam em `ai-context/loc
 
 ## [Não lançado]
 
+### Adicionado
+
+- Notificações de volta no cadastro e na edição da tarefa: canal por tarefa (e-mail, WhatsApp ou ambos) e dois lembretes com atalhos "No início", "Véspera da meta" e "No dia da meta" (05:00). Aviso quando o canal não está configurado no perfil. Duplicar copia o canal, não os lembretes. Migração automática: coluna `notif_canal` (tarefas existentes ficam com "ambos"). (Etapa 4)
+
+### Corrigido
+
+- Editar uma tarefa apagava os lembretes dela; lembrete com data inválida era descartado sem aviso. (Etapa 4)
+- Quando o cadastro ou a edição recusa os dados, a tela volta com o que foi digitado; antes, o cadastro voltava vazio (e a duplicação deixava de copiar as etapas) e a edição descartava as alterações. (Etapa 4)
+
 ---
 
 ## [5.1.1] — 2026-11-20

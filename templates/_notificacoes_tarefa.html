@@ -1,0 +1,107 @@
+{#
+    Seção "Notificações" do cadastro e da edição de tarefa (Etapa 4, Tarefa 4.2).
+    Variáveis: notif_canal ('email' | 'whatsapp' | 'ambos'), notif_1 e notif_2 ('AAAA-MM-DDTHH:MM' ou ''),
+    tarefa_notif (a tarefa na edição, para os selos de enviado; None no cadastro).
+    Os atalhos leem os campos #data_inicio, #hora_inicio e #data_meta do próprio formulário.
+#}
+{% set canal = notif_canal or 'ambos' %}
+{% set falta_email = canal in ('email', 'ambos') and not current_user.email_notif %}
+{% set falta_whatsapp = canal in ('whatsapp', 'ambos') and not (current_user.whatsapp_numero and current_user.whatsapp_apikey) %}
+<fieldset class="notif-tarefa mb-3" id="secao-notificacoes">
+    <legend class="form-label fs-6 fw-bold mb-2"><i class="bi bi-bell"></i> Notificações</legend>
+
+    <div class="mb-3">
+        <label for="notif_canal" class="form-label">Canal</label>
+        <select class="form-select" id="notif_canal" name="notif_canal">
+            <option value="ambos" {% if canal == 'ambos' %}selected{% endif %}>E-mail e WhatsApp</option>
+            <option value="email" {% if canal == 'email' %}selected{% endif %}>Somente e-mail</option>
+            <option value="whatsapp" {% if canal == 'whatsapp' %}selected{% endif %}>Somente WhatsApp</option>
+        </select>
+        <small class="form-text text-warning d-block {% if not falta_email %}d-none{% endif %}" id="aviso-sem-email"
+               data-tem="{{ 1 if current_user.email_notif else 0 }}">
+            <i class="bi bi-exclamation-triangle"></i> E-mail de notificação não configurado.
+            <a href="{{ url_for('perfil') }}">Configurar no perfil</a>
+        </small>
+        <small class="form-text text-warning d-block {% if not falta_whatsapp %}d-none{% endif %}" id="aviso-sem-whatsapp"
+               data-tem="{{ 1 if (current_user.whatsapp_numero and current_user.whatsapp_apikey) else 0 }}">
+            <i class="bi bi-exclamation-triangle"></i> WhatsApp não configurado (número e apikey).
+            <a href="{{ url_for('perfil') }}">Configurar no perfil</a>
+        </small>
+    </div>
+
+    {% for n, valor in ((1, notif_1), (2, notif_2)) %}
+    <div class="mb-3">
+        <label for="notif_datetime_{{ n }}" class="form-label">Lembrete {{ n }}</label>
+        <input type="datetime-local" class="form-control" id="notif_datetime_{{ n }}" name="notif_datetime_{{ n }}"
+               value="{{ valor or '' }}">
+        <div class="d-flex flex-wrap gap-1 mt-1">
+            <button type="button" class="btn btn-outline-secondary btn-sm notif-atalho" data-alvo="{{ n }}" data-atalho="inicio"
+                    title="Data de início, na hora de início ou às 05:00">No início</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm notif-atalho" data-alvo="{{ n }}" data-atalho="vespera"
+                    title="Dia anterior à meta, às 05:00">Véspera da meta</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm notif-atalho" data-alvo="{{ n }}" data-atalho="meta"
+                    title="Dia da meta, às 05:00">No dia da meta</button>
+            <button type="button" class="btn btn-outline-danger btn-sm notif-atalho" data-alvo="{{ n }}" data-atalho="limpar">Limpar</button>
+        </div>
+        {% if tarefa_notif %}
+            {% set email_ok = tarefa_notif['notif_email_enviada_' ~ n] %}
+            {% set whats_ok = tarefa_notif['notif_whatsapp_enviada_' ~ n] %}
+            {% if valor and (email_ok or whats_ok) %}
+            <small class="form-text text-success d-block" id="notif-enviada-{{ n }}">
+                <i class="bi bi-check2-circle"></i> Enviado{% if email_ok %} por e-mail{% endif %}{% if email_ok and whats_ok %} e{% endif %}{% if whats_ok %} por WhatsApp{% endif %}.
+                Mudar a data ou a hora faz o lembrete ser enviado de novo.
+            </small>
+            {% endif %}
+        {% endif %}
+    </div>
+    {% endfor %}
+    <small class="form-text text-muted">Opcional. Os lembretes usam o horário de São Paulo.</small>
+</fieldset>
+
+<script>
+(function () {
+    const campo = id => document.getElementById(id);
+
+    function atualizarAvisos() {
+        const canal = campo('notif_canal').value;
+        const email = campo('aviso-sem-email'), whats = campo('aviso-sem-whatsapp');
+        email.classList.toggle('d-none', !(canal !== 'whatsapp' && email.dataset.tem === '0'));
+        whats.classList.toggle('d-none', !(canal !== 'email' && whats.dataset.tem === '0'));
+    }
+
+    function atualizarBotoesInicio() {
+        const temInicio = !!(campo('data_inicio') && campo('data_inicio').value);
+        document.querySelectorAll('.notif-atalho[data-atalho="inicio"]').forEach(b => { b.disabled = !temInicio; });
+    }
+
+    function diaAnterior(iso) {
+        const [a, m, d] = iso.split('-').map(Number);
+        const data = new Date(Date.UTC(a, m - 1, d - 1));
+        return data.toISOString().slice(0, 10);
+    }
+
+    document.querySelectorAll('.notif-atalho').forEach(botao => {
+        botao.addEventListener('click', () => {
+            const alvo = campo('notif_datetime_' + botao.dataset.alvo);
+            const meta = campo('data_meta').value;
+            const inicio = campo('data_inicio') ? campo('data_inicio').value : '';
+            const horaInicio = campo('hora_inicio') ? campo('hora_inicio').value : '';
+            let valor = null;
+            if (botao.dataset.atalho === 'limpar') valor = '';
+            else if (botao.dataset.atalho === 'inicio' && inicio) valor = inicio + 'T' + (horaInicio || '05:00');
+            else if (botao.dataset.atalho === 'vespera' && meta) valor = diaAnterior(meta) + 'T05:00';
+            else if (botao.dataset.atalho === 'meta' && meta) valor = meta + 'T05:00';
+            if (valor === null) {
+                alert(botao.dataset.atalho === 'inicio' ? 'Preencha a data de início.' : 'Preencha a data meta.');
+                return;
+            }
+            alvo.value = valor;
+        });
+    });
+
+    campo('notif_canal').addEventListener('change', atualizarAvisos);
+    if (campo('data_inicio')) campo('data_inicio').addEventListener('input', atualizarBotoesInicio);
+    atualizarAvisos();
+    atualizarBotoesInicio();
+})();
+</script>

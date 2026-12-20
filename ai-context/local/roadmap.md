@@ -40,7 +40,7 @@ Status permitidos: `PENDENTE`, `ANDAMENTO`, `CONCLUÍDO`.
 | 1 | Minhas Tarefas: itens por página | Paginação correta e Início sem os filtros de Minhas Tarefas | CONCLUÍDO | 5.0.1 |
 | 2 | Navegação entre telas | Voltar à tela de origem após salvar e manter os filtros do Calendário | CONCLUÍDO | 5.0.2 |
 | 3 | Datas da tarefa | "Criada em", data de início, atraso e seletor "Ver por: Meta / Início / Criação" no Calendário | CONCLUÍDO | 5.1.0 |
-| 4 | Notificações | Religar o cadastro de lembretes na tarefa e o disparo por e-mail e WhatsApp | PENDENTE | 5.2.0 (prevista) |
+| 4 | Notificações | Religar o cadastro de lembretes na tarefa e o disparo por e-mail e WhatsApp | ANDAMENTO | 5.2.0 (prevista) |
 | 5 | Qualidade e dados | Corrigir status com acentuação corrompida, o `DeprecationWarning` de `datetime.utcnow()` e a hora das etapas em UTC | CONCLUÍDO | 5.1.1 |
 
 ## Decisões vigentes
@@ -59,6 +59,11 @@ Status permitidos: `PENDENTE`, `ANDAMENTO`, `CONCLUÍDO`.
   - Etapas não mudam por enquanto ("vamos ver").
 - Notificações por tarefa: canal escolhido em cada tarefa (e-mail, WhatsApp ou ambos) e até dois lembretes (uso típico: um dia antes e no dia) (Mauricio, 2026-11-12).
 - Produção: PythonAnywhere, branch `main`, `APP_ENV=Producao`, `SESSION_COOKIE_SECURE=True`, banco `instance/tarefas.db`. Trabalho na branch `Desenvolvimento` → PR para `main`.
+- Servidor (PythonAnywhere, plano pago): usuário `controletarefas`, projeto em `/home/controletarefas/todastarefas.com.br`, WSGI em `/var/www/www_todastarefas_com_br_wsgi.py`, Python 3.12 do sistema (sem virtualenv). Acesso por SSH com chave (`deploy-controletarefas`, cadastrada por Mauricio em 2026-11-26). Comandos no servidor só com autorização de Mauricio; segredos nunca exibidos.
+- Deploy (roteiro usado na 5.1.1): backup do banco em `instance/Backups/` → `git pull --ff-only origin main` → `python3.12 -c "from app import init_db; init_db()"` → conferir total, status e `integrity_check` → `touch` no WSGI (reload) → conferir o rodapé logado. O `init_db()` não roda sozinho no WSGI.
+- Publicado em produção: **5.1.1** em 2026-11-26 21:27 (servidor saiu de `95ab391`, PR #1, para `40d3192`, PR #3). Backup: `instance/Backups/tarefas-pre-5-1-1-20261126-2003.db`. Banco depois da migração: 480 tarefas (429 concluídas, 51 pendentes), `integrity_check` ok, 278 etapas. Rodapé v5.1.1 conferido por Mauricio.
+- Credenciais do Gmail estavam em texto no WSGI; removidas em 2026-11-26 (o `.env` do servidor já tinha as variáveis). A senha de app antiga já estava revogada no Google; criar uma nova na Tarefa 4.4.
+- O `git pull` no servidor usa HTTPS e pede login no GitHub. Para o deploy da 5.1.1 o repositório ficou público por alguns minutos (histórico sem segredos, conferido). Pendente: deploy key de leitura no servidor.
 - Local: `APP_ENV=Desenvolvimento`, banco `instance/tarefas-desenvolvimento.db` (em 2026-11-12, cópia do banco de produção: 4 usuários, 475 tarefas).
 - Sem Alembic: colunas novas exigem `_ensure_column` em `local_migrations.py`. Backup do banco antes de aplicar em produção.
 - Toda rota nova filtra por `tenant_id` e `user_id`, com caso correspondente em `tests_e2e_security.py`.
@@ -94,7 +99,9 @@ CONCLUÍDO em 2026-11-20 10:41 (versão 5.1.0). Evidências em `roadmap-historic
 
 ## Etapa 4 — Notificações
 
-- Status: PENDENTE
+- Status: ANDAMENTO
+- Início: 2026-11-26 21:29
+- Término: —
 
 ### Diagnóstico (2026-11-12)
 
@@ -106,18 +113,32 @@ CONCLUÍDO em 2026-11-20 10:41 (versão 5.1.0). Evidências em `roadmap-historic
 
 ### Tarefa 4.1 — Canal por tarefa (modelo e migração)
 
-- Status: PENDENTE
+- Status: CONCLUÍDO
+- Início: 2026-11-26 21:29 · Término: 2026-11-26 21:30 · Duração: 1 min (sem mudança visível; o canal aparece na tela na Tarefa 4.2)
 - Escopo: coluna `tarefa.notif_canal` (`email`, `whatsapp`, `ambos`), NOT NULL com padrão `ambos`, via `_ensure_column` em `local_migrations.py` e no modelo. Tarefas existentes ficam com `ambos`, o que equivale ao comportamento antigo.
 - Testes: migração idempotente (rodar duas vezes), banco antigo sem a coluna recebe o padrão.
+- Resultado: `models.py`: `NOTIF_CANAIS = ('email', 'whatsapp', 'ambos')` e `Tarefa.notif_canal` (VARCHAR(10), NOT NULL, padrão `ambos` no modelo e no banco). Sem CHECK no banco: os valores são validados no código (Tarefa 4.2), para que mudar a lista não exija reconstruir a tabela. `local_migrations.py`: `_ensure_column(cur, 'tarefa', 'notif_canal', "VARCHAR(10) NOT NULL DEFAULT 'ambos'")`.
+- Banco de desenvolvimento: backup `instance/Backups/tarefas-desenvolvimento-backup-pre-4-1-notif-canal-20261126-2130.db`; migração aplicada: 478 tarefas, todas com `ambos`; `integrity_check` ok.
+- Testes: `NotifCanalTestCase` (3 testes: banco antigo recebe a coluna NOT NULL com `ambos`; migração idempotente preserva o canal alterado; INSERT sem canal recebe `ambos`) e `NotifCanalAppTestCase` (2 testes: canais válidos; tarefa existente e tarefa cadastrada pelo app ficam com `ambos`) em `tests_e2e_crud.py`. Suíte `tests_e2e_crud tests_e2e_security` com `-W error::DeprecationWarning` → 79 testes OK (2026-11-26 21:30).
 
 ### Tarefa 4.2 — Lembretes no cadastro, edição e duplicação
 
-- Status: PENDENTE
+- Status: CONCLUÍDO
+- Início: 2026-11-26 21:33 · Término: 2026-12-20 18:30 (teste visual aprovado por Mauricio; cadastro de lembrete por e-mail e WhatsApp conferido no navegador)
+- Reexecução antes do commit: suíte `tests_e2e_crud tests_e2e_security` com `-W error::DeprecationWarning` → 93 testes OK (2026-12-20 18:30).
 - Escopo: seção "Notificações" em `cadastro_tarefa.html` e `editar_tarefa.html` com o canal (E-mail / WhatsApp / Ambos) e os lembretes 1 e 2 (data e hora). Atalhos opcionais "1 dia antes" e "No dia" calculados a partir da Meta e da hora de início. Avisar na tela quando o canal escolhido não estiver configurado no perfil. Mudar a data de um lembrete reinicia o "enviado" daquele lembrete (já existe em `aplicar_dados_tarefa`). Duplicar copia o canal, mas não as datas de lembrete.
 - Corrige o efeito colateral de a edição apagar os lembretes.
 - Atalhos (decisão de Mauricio em 2026-11-20): como a Meta não tem hora, "1 dia antes" = véspera da Meta às **05:00** e "No dia" = dia da Meta às **05:00**. Mauricio pode alterar o horário no campo.
 - `notificacoes.py` monta o texto com `tarefa.hora_inicio.strftime(...)`; com a hora opcional (Tarefa 3.2), tratar hora vazia.
 - Testes: cadastro e edição gravam canal e lembretes; editar sem mexer nos lembretes os preserva; lembrete com data alterada volta a "não enviado".
+- Decisões de Mauricio (2026-11-26): atalhos **No início** (data de início, na hora de início ou às 05:00; só com data de início), **Véspera da meta** (05:00) e **No dia da meta** (05:00), disponíveis nos dois lembretes. Lembrete com data já passada é **aceito** (ele vai preencher datas de início em tarefas antigas). Texto da mensagem: 🎯 Meta e ▶️ Início (só com data de início), em vez de "data meta às hora de início" (Tarefa 4.3).
+- Resultado:
+  - `templates/_notificacoes_tarefa.html` (novo, incluído no cadastro e na edição): seção "Notificações" com o canal (E-mail e WhatsApp / Somente e-mail / Somente WhatsApp), lembretes 1 e 2 (`datetime-local`, horário de São Paulo) e os atalhos (No início / Véspera da meta / No dia da meta / Limpar), calculados no navegador a partir dos campos do formulário. "No início" fica desativado sem data de início. Aviso com link para o Perfil quando o canal escolhido não está configurado (e-mail; WhatsApp exige número e apikey), atualizado ao trocar o canal. Na edição, selo "Enviado por e-mail/WhatsApp" por lembrete.
+  - `routes/routes.py`: `parse_notif_canal()` (vazio → `ambos`, por causa da Entrada rápida; valor fora de `NOTIF_CANAIS` recusado); `parse_notif_datetime()` recusa valor inválido (antes virava vazio e apagava o lembrete em silêncio); `montar_tarefa`/`aplicar_dados_tarefa` gravam o canal; cadastro aceita `notif_canal` na URL; Duplicar repassa o canal e não os lembretes.
+  - Corrige o defeito da edição apagar os lembretes: a edição agora envia os lembretes preenchidos.
+- Achado: quando o cadastro recusava os dados (ex.: início depois da meta), a tela voltava com o formulário vazio, perdendo o que foi digitado, inclusive os lembretes. Na duplicação, perdia também o vínculo com a tarefa de origem, e as etapas deixavam de ser copiadas. Na edição, voltava com os valores gravados, descartando o que foi digitado. Mauricio pediu a correção nesta tarefa (2026-12-02).
+- Correção (2026-12-02 15:38–15:45): `routes/routes.py`: `valores_form_tarefa(origem)` (valores enviados: URL do Duplicar ou POST recusado) e `valores_tarefa_salva(tarefa)` (tarefa gravada). O cadastro usa `renderizar_cadastro()` no GET e em todo erro, mantendo `duplicate_id`; a edição usa `renderizar_edicao(valores)` com os valores gravados no GET e os enviados no erro. `cadastro_tarefa.html` passou a preencher Data Meta, Data Realizado e Hora Fim; `editar_tarefa.html` lê os campos de `v`. Testes: `FormularioRecusadoTestCase` (4 testes: cadastro recusado volta com tudo, inclusive canal e lembretes; duplicação recusada mantém o vínculo e depois copia as etapas; edição recusada volta com o digitado e não grava; edição sem erro mostra a tarefa gravada). Contra o código anterior: 3 testes falham (20 verificações). Suíte → 93 testes OK (2026-12-02 15:45).
+- Testes: `NotifFormTestCase` em `tests_e2e_crud.py` (10 testes): seção e atalhos no cadastro; aviso de perfil aparece e some com e-mail/WhatsApp configurados; cadastro grava canal e lembretes; lembrete no passado aceito; sem os campos fica `ambos` e sem lembrete; canal e lembrete inválidos recusados; edição mostra lembrete, canal e selo de enviado; salvar sem mexer preserva lembrete e "enviado"; mudar o lembrete volta a "não enviado"; Duplicar copia o canal e não os lembretes. Contra o código antigo: 8 falhas e 1 erro. Suíte `tests_e2e_crud tests_e2e_security` com `-W error::DeprecationWarning` → 89 testes OK (2026-11-26 22:08). JavaScript: `node --check` ok; véspera conferida na virada de mês, ano bissexto e virada de ano.
 
 ### Tarefa 4.3 — Script de disparo
 
@@ -129,7 +150,7 @@ CONCLUÍDO em 2026-11-20 10:41 (versão 5.1.0). Evidências em `roadmap-historic
 
 - Status: PENDENTE
 - Escopo: primeiro, testar localmente o envio real para Mauricio (e-mail e WhatsApp) com as credenciais atuais. Depois, configurar `NOTIF_EMAIL_REMETENTE` e `NOTIF_EMAIL_SENHA_APP` no `.env` do servidor, agendar o script no PythonAnywhere e ligar `notifications_enabled`.
-- A verificar: o plano do PythonAnywhere. Tarefa agendada roda no máximo de hora em hora, então o lembrete pode atrasar até 59 min. Se a precisão de minutos importar, usar uma *always-on task* (planos pagos).
+- Plano do PythonAnywhere: **pago** (Mauricio, 2026-11-26). Tarefa agendada roda no máximo de hora em hora, então o lembrete pode atrasar até 59 min; com o plano pago dá para usar uma *always-on task* (conferir a cota na aba "Tasks").
 - A apikey do WhatsApp fica em texto aberto em `user.whatsapp_apikey`. Com usuário único, aceitável; registrar a decisão.
 - Testes: envio real aprovado por Mauricio, local e em produção.
 
@@ -143,4 +164,4 @@ CONCLUÍDO em 2026-11-20 10:56 (versão 5.1.1). Evidências em `roadmap-historic
 
 ## Pendências externas
 
-- Plano do PythonAnywhere (frequência de tarefas agendadas / *always-on task*): Mauricio confirma antes da Tarefa 4.4.
+- Deploy key de leitura no servidor, para o `git pull` não pedir login no GitHub (proposta, aguardando Mauricio).
