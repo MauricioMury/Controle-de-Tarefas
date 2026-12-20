@@ -22,6 +22,7 @@ Os detalhes de implementação e os testes de cada item ficam em `ai-context/loc
 ### Adicionado
 
 - Notificações de volta no cadastro e na edição da tarefa: canal por tarefa (e-mail, WhatsApp ou ambos) e dois lembretes com atalhos "No início", "Véspera da meta" e "No dia da meta" (05:00). Aviso quando o canal não está configurado no perfil. Duplicar copia o canal, não os lembretes. Migração automática: coluna `notif_canal` (tarefas existentes ficam com "ambos"). (Etapa 4)
+- Ferramenta de desenvolvimento, fora do app publicado: servidor MCP local (`mcp_tarefas.py`) para o Claude Code listar, ver, criar, alterar e concluir tarefas no banco de desenvolvimento. Só roda com `APP_ENV=Desenvolvimento`; dependência em `requirements-mcp.txt`. (Etapa 6)
 
 ### Corrigido
 

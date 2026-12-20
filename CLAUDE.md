@@ -65,6 +65,16 @@ Toda consulta precisa filtrar por `tenant_id` **e** `user_id` do usuário logado
 
 [notificacoes.py](notificacoes.py) (e-mail via SMTP, WhatsApp via CallMeBot) **não é importado por nenhum módulo hoje**, e o context processor fixa `notifications_enabled: False`. Os campos `notif_*` de `Tarefa` são gravados pelos formulários, mas nada dispara o envio, apesar do que diz o README.
 
+### MCP local de tarefas
+
+[mcp_tarefas.py](mcp_tarefas.py) é um servidor MCP (stdio) registrado em [.mcp.json](.mcp.json) com as ferramentas `listar_categorias`, `listar_tarefas`, `ver_tarefa`, `criar_tarefa`, `alterar_tarefa` e `concluir_tarefa`. Ele não tem ferramenta de excluir.
+
+- Só roda com `APP_ENV=Desenvolvimento` e atua como o usuário de `MCP_USUARIO` (`.env`).
+- Cada chamada abre um contexto de requisição com o usuário logado e reaproveita os helpers de `routes.py`. Regra nova de tarefa entra em `routes.py`, não no MCP.
+- Usa o pacote `mcp` 2.x (`MCPServer`, não `FastMCP`). Instale com `pip install -r requirements-mcp.txt`, só localmente.
+- Erros de validação precisam virar `ToolError`, senão a mensagem não chega ao cliente.
+- Testes em [tests_mcp_tarefas.py](tests_mcp_tarefas.py); inclua-os na suíte: `python -m unittest tests_e2e_crud tests_e2e_security tests_mcp_tarefas tests_e2e_visual`.
+
 ### Testes
 
 Os testes não importam `app.py`. Usam `create_test_app()` de [tests_e2e_crud.py](tests_e2e_crud.py) (reaproveitado pelo teste visual), com SQLite temporário e `WTF_CSRF_ENABLED=False`. Ao adicionar config, hook ou variável de context processor em `app.py`, replique em `create_test_app()` se os templates ou rotas dependerem disso (ex.: `app_version`).
