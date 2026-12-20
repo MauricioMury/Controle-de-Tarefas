@@ -49,6 +49,8 @@ class User(UserMixin, db.Model):
     email_notif = db.Column(db.String(120), nullable=True)
     whatsapp_numero = db.Column(db.String(30), nullable=True)
     whatsapp_apikey = db.Column(db.String(100), nullable=True)
+    # Data (Sao Paulo) do ultimo resumo diario enviado; evita repetir o resumo no mesmo dia.
+    resumo_enviado_em = db.Column(db.Date, nullable=True)
 
     tarefas = db.relationship('Tarefa', backref='usuario', lazy=True, cascade='all, delete-orphan')
     categorias = db.relationship('Categoria', backref='usuario', lazy=True, cascade='all, delete-orphan')

@@ -22,6 +22,7 @@ Os detalhes de implementação e os testes de cada item ficam em `ai-context/loc
 ### Adicionado
 
 - Notificações de volta no cadastro e na edição da tarefa: canal por tarefa (e-mail, WhatsApp ou ambos) e dois lembretes com atalhos "No início", "Véspera da meta" e "No dia da meta" (05:00). Aviso quando o canal não está configurado no perfil. Duplicar copia o canal, não os lembretes. Migração automática: coluna `notif_canal` (tarefas existentes ficam com "ambos"). (Etapa 4)
+- Resumo da manhã por WhatsApp (CallMeBot), com o e-mail como plano B: tarefas de hoje, atrasadas (total, a mais antiga e as 5 mais importantes) e total dos próximos 7 dias. Comando `python enviar_notificacoes.py resumo --usuario <nome>` (`--previa` só mostra a mensagem), para agendar às 05:00 de São Paulo. Não repete no mesmo dia. Migração automática: coluna `user.resumo_enviado_em`. Logs de envio sem número, e-mail ou apikey. (Etapa 4)
 - Ferramenta de desenvolvimento, fora do app publicado: servidor MCP local (`mcp_tarefas.py`) para o Claude Code listar, ver, criar, alterar e concluir tarefas no banco de desenvolvimento. Só roda com `APP_ENV=Desenvolvimento`; dependência em `requirements-mcp.txt`. (Etapa 6)
 
 ### Corrigido

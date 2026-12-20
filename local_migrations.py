@@ -228,6 +228,8 @@ def run_local_migrations(db_path):
             _ensure_column(cur, 'user', 'failed_login_attempts', 'INTEGER NOT NULL DEFAULT 0')
             _ensure_column(cur, 'user', 'locked_until', 'DATETIME')
             _ensure_column(cur, 'user', 'created_at', 'DATETIME')
+            # V5.2 (Etapa 4): data do ultimo resumo diario enviado.
+            _ensure_column(cur, 'user', 'resumo_enviado_em', 'DATE')
             cur.execute('CREATE INDEX IF NOT EXISTS ix_user_tenant_id ON user (tenant_id)')
 
         if _table_exists(cur, 'categoria'):
