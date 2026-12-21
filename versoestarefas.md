@@ -26,8 +26,13 @@ Os detalhes de implementação e os testes de cada item ficam em `ai-context/loc
 - Disparo dos lembretes por tarefa: `python enviar_notificacoes.py lembretes` (agendar de hora em hora) envia os lembretes 1 e 2 vencidos de tarefas pendentes pelos canais da tarefa e marca o envio por canal; o canal que falhou é tentado de novo, até 24 h depois do horário do lembrete. Texto com 🎯 Meta e ▶️ Início. (Etapa 4)
 - Ferramenta de desenvolvimento, fora do app publicado: servidor MCP local (`mcp_tarefas.py`) para o Claude Code listar, ver, criar, alterar e concluir tarefas no banco de desenvolvimento. Só roda com `APP_ENV=Desenvolvimento`; dependência em `requirements-mcp.txt`. (Etapa 6)
 
+### Alterado
+
+- Minhas Tarefas filtra em tempo real e sem recarregar a página: a busca pesquisa enquanto se digita, e categoria, prioridade, status e data filtram assim que são escolhidos. O botão "Filtrar" saiu. (Fora do roadmap)
+
 ### Corrigido
 
+- A busca ao digitar de Minhas Tarefas nunca funcionava: faltava um `;` no script da página, e o erro impedia o script de rodar. (Fora do roadmap)
 - Editar uma tarefa apagava os lembretes dela; lembrete com data inválida era descartado sem aviso. (Etapa 4)
 - Quando o cadastro ou a edição recusa os dados, a tela volta com o que foi digitado; antes, o cadastro voltava vazio (e a duplicação deixava de copiar as etapas) e a edição descartava as alterações. (Etapa 4)
 
