@@ -6,6 +6,9 @@ from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
 
+# Canais de notificacao por tarefa (Etapa 4). Validado no codigo, sem CHECK no banco.
+NOTIF_CANAIS = ('email', 'whatsapp', 'ambos')
+
 
 def agora_utc():
     """Instante atual em UTC sem fuso, no mesmo formato ja gravado no SQLite.
@@ -46,6 +49,8 @@ class User(UserMixin, db.Model):
     email_notif = db.Column(db.String(120), nullable=True)
     whatsapp_numero = db.Column(db.String(30), nullable=True)
     whatsapp_apikey = db.Column(db.String(100), nullable=True)
+    # Data (Sao Paulo) do ultimo resumo diario enviado; evita repetir o resumo no mesmo dia.
+    resumo_enviado_em = db.Column(db.Date, nullable=True)
 
     tarefas = db.relationship('Tarefa', backref='usuario', lazy=True, cascade='all, delete-orphan')
     categorias = db.relationship('Categoria', backref='usuario', lazy=True, cascade='all, delete-orphan')
@@ -96,6 +101,9 @@ class Tarefa(db.Model):
         order_by='Etapa.ordem',
     )
     historicos_etapa = db.relationship('HistoricoEtapa', backref='tarefa_ref', lazy=True)
+
+    # Canal dos lembretes desta tarefa: um de NOTIF_CANAIS. "ambos" equivale ao comportamento antigo.
+    notif_canal = db.Column(db.String(10), nullable=False, default='ambos', server_default='ambos')
 
     notif_datetime_1 = db.Column(db.DateTime, nullable=True)
     notif_email_enviada_1 = db.Column(db.Boolean, default=False, nullable=False)

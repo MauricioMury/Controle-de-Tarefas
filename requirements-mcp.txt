@@ -1,0 +1,3 @@
+# Somente para o MCP local de tarefas (mcp_tarefas.py, Etapa 6). Nao instalar no PythonAnywhere.
+-r requirements.txt
+mcp==2.4.0

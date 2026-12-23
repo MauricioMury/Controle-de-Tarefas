@@ -21,6 +21,28 @@ Os detalhes de implementação e os testes de cada item ficam em `ai-context/loc
 
 ---
 
+## [5.2.0] — 2026-12-23
+
+### Adicionado
+
+- Notificações de volta no cadastro e na edição da tarefa: canal por tarefa (e-mail, WhatsApp ou ambos) e dois lembretes com atalhos "No início", "Véspera da meta" e "No dia da meta" (05:00). Aviso quando o canal não está configurado no perfil. Duplicar copia o canal, não os lembretes. Migração automática: coluna `notif_canal` (tarefas existentes ficam com "ambos"). (Etapa 4)
+- Resumo da manhã por WhatsApp (CallMeBot), com o e-mail como plano B: tarefas de hoje, atrasadas (total, a mais antiga e as 5 mais importantes) e total dos próximos 7 dias. Comando `python enviar_notificacoes.py resumo --usuario <nome>` (`--previa` só mostra a mensagem), para agendar às 05:00 de São Paulo. Não repete no mesmo dia. Migração automática: coluna `user.resumo_enviado_em`. Logs de envio sem número, e-mail ou apikey. (Etapa 4)
+- Disparo dos lembretes por tarefa: `python enviar_notificacoes.py lembretes` (agendar de hora em hora) envia os lembretes 1 e 2 vencidos de tarefas pendentes pelos canais da tarefa e marca o envio por canal; o canal que falhou é tentado de novo, até 24 h depois do horário do lembrete. Texto com 🎯 Meta e ▶️ Início. (Etapa 4)
+- Deploy em VPS (Hostinger), para sair da PythonAnywhere: pasta `deploy/` com o serviço systemd (Gunicorn), a configuração do Nginx, o script `instalar.sh` (instala e, nas execuções seguintes, publica a `main` com backup e migração do banco), o crontab (resumo às 05:00, lembretes a cada 10 min e backup diário do banco por 30 dias) e o guia `GUIA-HOSTINGER.md`. Dependência nova: `gunicorn`. O app não muda. (Etapa 7)
+- Ferramenta de desenvolvimento, fora do app publicado: servidor MCP local (`mcp_tarefas.py`) para o Claude Code listar, ver, criar, alterar e concluir tarefas no banco de desenvolvimento. Só roda com `APP_ENV=Desenvolvimento`; dependência em `requirements-mcp.txt`. (Etapa 6)
+
+### Alterado
+
+- Minhas Tarefas filtra em tempo real e sem recarregar a página: a busca pesquisa enquanto se digita, e categoria, prioridade, status e data filtram assim que são escolhidos. O botão "Filtrar" saiu. (Fora do roadmap)
+
+### Corrigido
+
+- A busca ao digitar de Minhas Tarefas nunca funcionava: faltava um `;` no script da página, e o erro impedia o script de rodar. (Fora do roadmap)
+- Editar uma tarefa apagava os lembretes dela; lembrete com data inválida era descartado sem aviso. (Etapa 4)
+- Quando o cadastro ou a edição recusa os dados, a tela volta com o que foi digitado; antes, o cadastro voltava vazio (e a duplicação deixava de copiar as etapas) e a edição descartava as alterações. (Etapa 4)
+
+---
+
 ## [5.1.1] — 2026-11-20
 
 ### Corrigido

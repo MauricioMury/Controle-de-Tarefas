@@ -1315,5 +1315,299 @@ class HoraEtapaSaoPauloTestCase(unittest.TestCase):
         self.assertEqual(time(10, 0), etapa.hora_fim)
 
 
+class NotifCanalTestCase(unittest.TestCase):
+    """Etapa 4, Tarefa 4.1: canal de notificacao por tarefa (modelo e migracao)."""
+
+    DDL_TAREFA_ANTIGA = MigracaoDataInicioTestCase.DDL_TAREFA_ANTIGA
+    setUp = MigracaoDataInicioTestCase.setUp
+    tearDown = MigracaoDataInicioTestCase.tearDown
+
+    def _coluna(self):
+        import sqlite3
+        con = sqlite3.connect(self.db_path)
+        try:
+            for coluna in con.execute('PRAGMA table_info(tarefa)'):
+                if coluna[1] == 'notif_canal':
+                    return {'notnull': coluna[3], 'default': coluna[4]}
+            return None
+        finally:
+            con.close()
+
+    def _canais(self):
+        import sqlite3
+        con = sqlite3.connect(self.db_path)
+        try:
+            return dict(con.execute('SELECT id, notif_canal FROM tarefa'))
+        finally:
+            con.close()
+
+    def test_banco_antigo_recebe_a_coluna_com_ambos(self):
+        from local_migrations import run_local_migrations
+        self.assertIsNone(self._coluna())
+        run_local_migrations(self.db_path)
+        self.assertEqual({'notnull': 1, 'default': "'ambos'"}, self._coluna())
+        self.assertEqual({7: 'ambos'}, self._canais())
+
+    def test_migracao_idempotente_preserva_o_canal(self):
+        import sqlite3
+        from local_migrations import run_local_migrations
+        run_local_migrations(self.db_path)
+        con = sqlite3.connect(self.db_path)
+        con.execute("UPDATE tarefa SET notif_canal = 'email' WHERE id = 7")
+        con.commit()
+        con.close()
+        run_local_migrations(self.db_path)
+        self.assertEqual({7: 'email'}, self._canais())
+
+    def test_insert_sem_canal_recebe_ambos(self):
+        import sqlite3
+        from local_migrations import run_local_migrations
+        run_local_migrations(self.db_path)
+        con = sqlite3.connect(self.db_path)
+        con.execute(
+            'INSERT INTO tarefa (id, tarefa, data_meta, prioridade, recorrencia, categoria, categoria_id, user_id)'
+            " VALUES (8, 'Nova', '2026-12-01', 'Normal', 'SEXTA', 'Trabalho', 1, 1)"
+        )
+        con.commit()
+        con.close()
+        self.assertEqual('ambos', self._canais()[8])
+
+
+
+class NotifCanalAppTestCase(unittest.TestCase):
+    """Etapa 4, Tarefa 4.1: tarefa criada pelo app recebe o canal padrao."""
+
+    setUp = V5EtapasCrudTestCase.setUp
+    tearDown = V5EtapasCrudTestCase.tearDown
+    _seed_base_data = V5EtapasCrudTestCase._seed_base_data
+    _login = V5EtapasCrudTestCase._login
+
+    def test_canais_validos(self):
+        from models import NOTIF_CANAIS
+        self.assertEqual(('email', 'whatsapp', 'ambos'), NOTIF_CANAIS)
+
+    def test_tarefa_existente_e_nova_ficam_com_ambos(self):
+        self.assertEqual('ambos', db.session.get(Tarefa, self.tarefa_id).notif_canal)
+        self._login()
+        response = self.client.post('/cadastro_tarefa', data={
+            'tarefa': 'Tarefa com canal padrao', 'comentario': '', 'data_meta': '2026-12-01',
+            'data_inicio': '', 'hora_inicio': '', 'data_realizado': '', 'hora_fim': '',
+            'prioridade': 'Normal', 'recorrencia': 'SEXTA', 'categoria_id': Categoria.query.first().id,
+        })
+        self.assertEqual(302, response.status_code)
+        tarefa = Tarefa.query.filter_by(tarefa='Tarefa com canal padrao').one()
+        self.assertEqual('ambos', tarefa.notif_canal)
+
+
+class NotifFormTestCase(unittest.TestCase):
+    """Etapa 4, Tarefa 4.2: canal e lembretes no cadastro, na edicao e na duplicacao."""
+
+    setUp = V5EtapasCrudTestCase.setUp
+    tearDown = V5EtapasCrudTestCase.tearDown
+    _seed_base_data = V5EtapasCrudTestCase._seed_base_data
+    _login = V5EtapasCrudTestCase._login
+    _form_tarefa = NavegacaoRetornoTestCase._form_tarefa
+
+    def _tarefa(self, tarefa_id=None):
+        db.session.expire_all()
+        return db.session.get(Tarefa, tarefa_id or self.tarefa_id)
+
+    def _com_lembrete_enviado(self):
+        from datetime import datetime
+        tarefa = self._tarefa()
+        tarefa.notif_canal = 'whatsapp'
+        tarefa.notif_datetime_1 = datetime(2026, 7, 19, 5, 0)
+        tarefa.notif_email_enviada_1 = True
+        tarefa.notif_whatsapp_enviada_1 = True
+        db.session.commit()
+
+    def test_cadastro_tem_a_secao_com_os_atalhos(self):
+        self._login()
+        html = self.client.get('/cadastro_tarefa').get_data(as_text=True)
+        self.assertIn('id="secao-notificacoes"', html)
+        self.assertIn('name="notif_canal"', html)
+        for n in (1, 2):
+            self.assertIn(f'name="notif_datetime_{n}"', html)
+        for atalho in ('inicio', 'vespera', 'meta', 'limpar'):
+            self.assertIn(f'data-atalho="{atalho}"', html)
+        self.assertIn('<option value="ambos" selected>', html)
+
+    @staticmethod
+    def _aviso_oculto(html, aviso_id):
+        classe = re.search(r'class="([^"]*)"\s+id="' + aviso_id + '"', html).group(1)
+        return 'd-none' in classe.split()
+
+    def test_aviso_quando_o_perfil_nao_tem_o_canal(self):
+        self._login()
+        html = self.client.get('/cadastro_tarefa').get_data(as_text=True)
+        self.assertFalse(self._aviso_oculto(html, 'aviso-sem-email'))
+        self.assertFalse(self._aviso_oculto(html, 'aviso-sem-whatsapp'))
+
+        user = User.query.filter_by(username='usuario_teste').one()
+        user.email_notif = 'eu@exemplo.com'
+        user.whatsapp_numero = '+5511999999999'
+        user.whatsapp_apikey = '123456'
+        db.session.commit()
+        html = self.client.get('/cadastro_tarefa').get_data(as_text=True)
+        self.assertTrue(self._aviso_oculto(html, 'aviso-sem-email'))
+        self.assertTrue(self._aviso_oculto(html, 'aviso-sem-whatsapp'))
+
+    def test_cadastro_grava_canal_e_lembretes(self):
+        from datetime import datetime
+        self._login()
+        response = self.client.post('/cadastro_tarefa', data=self._form_tarefa(
+            tarefa='Com lembrete', notif_canal='email',
+            notif_datetime_1='2026-07-19T05:00', notif_datetime_2='2026-07-20T05:00'))
+        self.assertEqual(302, response.status_code)
+        nova = Tarefa.query.filter_by(tarefa='Com lembrete').one()
+        self.assertEqual('email', nova.notif_canal)
+        self.assertEqual(datetime(2026, 7, 19, 5, 0), nova.notif_datetime_1)
+        self.assertEqual(datetime(2026, 7, 20, 5, 0), nova.notif_datetime_2)
+        self.assertFalse(nova.notif_email_enviada_1)
+
+    def test_lembrete_no_passado_e_aceito(self):
+        from datetime import datetime
+        self._login()
+        response = self.client.post('/cadastro_tarefa', data=self._form_tarefa(
+            tarefa='Lembrete antigo', notif_datetime_1='2020-01-01T05:00'))
+        self.assertEqual(302, response.status_code)
+        self.assertEqual(datetime(2020, 1, 1, 5, 0),
+                         Tarefa.query.filter_by(tarefa='Lembrete antigo').one().notif_datetime_1)
+
+    def test_sem_os_campos_fica_ambos_e_sem_lembrete(self):
+        # Entrada rapida e formularios antigos nao enviam os campos de notificacao.
+        self._login()
+        self.client.post('/cadastro_tarefa', data=self._form_tarefa(tarefa='Sem campos'))
+        nova = Tarefa.query.filter_by(tarefa='Sem campos').one()
+        self.assertEqual('ambos', nova.notif_canal)
+        self.assertIsNone(nova.notif_datetime_1)
+
+    def test_canal_ou_lembrete_invalido_e_recusado(self):
+        self._login()
+        for extra, mensagem in (({'notif_canal': 'sms'}, 'Canal de notificação inválido'),
+                                ({'notif_datetime_2': '20/07/2026 05:00'}, 'lembrete 2 inválidas')):
+            with self.subTest(extra=extra):
+                response = self.client.post('/cadastro_tarefa', data=self._form_tarefa(tarefa='Invalida', **extra))
+                self.assertEqual(200, response.status_code)
+                self.assertIn(mensagem, response.get_data(as_text=True))
+        self.assertEqual(0, Tarefa.query.filter_by(tarefa='Invalida').count())
+
+    def test_edicao_mostra_lembrete_canal_e_selo_de_enviado(self):
+        self._com_lembrete_enviado()
+        self._login()
+        html = self.client.get(f'/editar_tarefa/{self.tarefa_id}').get_data(as_text=True)
+        self.assertIn('value="2026-07-19T05:00"', html)
+        self.assertIn('<option value="whatsapp" selected>', html)
+        self.assertIn('id="notif-enviada-1"', html)
+        self.assertIn('Enviado por e-mail e por WhatsApp', html)
+        self.assertNotIn('id="notif-enviada-2"', html)
+
+    def test_salvar_edicao_sem_mexer_preserva_lembrete_e_enviado(self):
+        # Antes, a edicao nao tinha os campos e apagava os lembretes.
+        from datetime import datetime
+        self._com_lembrete_enviado()
+        self._login()
+        response = self.client.post(f'/editar_tarefa/{self.tarefa_id}', data=self._form_tarefa(
+            comentario='so mudei o comentario', notif_canal='whatsapp',
+            notif_datetime_1='2026-07-19T05:00', notif_datetime_2=''))
+        self.assertEqual(302, response.status_code)
+        tarefa = self._tarefa()
+        self.assertEqual('so mudei o comentario', tarefa.comentario)
+        self.assertEqual(datetime(2026, 7, 19, 5, 0), tarefa.notif_datetime_1)
+        self.assertTrue(tarefa.notif_email_enviada_1)
+        self.assertTrue(tarefa.notif_whatsapp_enviada_1)
+
+    def test_mudar_o_lembrete_volta_a_nao_enviado(self):
+        from datetime import datetime
+        self._com_lembrete_enviado()
+        self._login()
+        self.client.post(f'/editar_tarefa/{self.tarefa_id}', data=self._form_tarefa(
+            notif_canal='ambos', notif_datetime_1='2026-07-19T07:30'))
+        tarefa = self._tarefa()
+        self.assertEqual('ambos', tarefa.notif_canal)
+        self.assertEqual(datetime(2026, 7, 19, 7, 30), tarefa.notif_datetime_1)
+        self.assertFalse(tarefa.notif_email_enviada_1)
+        self.assertFalse(tarefa.notif_whatsapp_enviada_1)
+
+    def test_duplicar_copia_o_canal_e_nao_os_lembretes(self):
+        self._com_lembrete_enviado()
+        self._login()
+        response = self.client.get(f'/duplicar_tarefa/{self.tarefa_id}')
+        self.assertEqual(302, response.status_code)
+        location = response.headers['Location']
+        self.assertIn('notif_canal=whatsapp', location)
+        self.assertNotIn('notif_datetime', location)
+        html = self.client.get(location).get_data(as_text=True)
+        self.assertIn('<option value="whatsapp" selected>', html)
+        self.assertNotIn('value="2026-07-19T05:00"', html)
+
+
+class FormularioRecusadoTestCase(unittest.TestCase):
+    """Etapa 4: quando o cadastro ou a edicao recusa os dados, a tela volta com o que foi digitado."""
+
+    setUp = V5EtapasCrudTestCase.setUp
+    tearDown = V5EtapasCrudTestCase.tearDown
+    _seed_base_data = V5EtapasCrudTestCase._seed_base_data
+    _login = V5EtapasCrudTestCase._login
+    _form_tarefa = NavegacaoRetornoTestCase._form_tarefa
+
+    def _recusado(self, url, **extra):
+        # Inicio depois da meta: recusado pela validacao.
+        dados = self._form_tarefa(
+            tarefa='Digitado agora', comentario='Comentario digitado', data_inicio='2026-07-25',
+            hora_inicio='08:15', data_meta='2026-07-20', data_realizado='', hora_fim='',
+            prioridade='Importante', recorrencia='MENSAL', notif_canal='email',
+            notif_datetime_1='2026-07-19T05:00', notif_datetime_2='2026-07-20T06:30')
+        dados.update(extra)
+        response = self.client.post(url, data=dados)
+        self.assertEqual(200, response.status_code)
+        html = response.get_data(as_text=True)
+        self.assertIn('não pode ser posterior à data meta', html)
+        return html
+
+    def _confere_digitado(self, html):
+        for trecho in ('value="Digitado agora"', 'Comentario digitado</textarea>', 'value="2026-07-25"',
+                       'value="08:15"', 'value="2026-07-20"', 'value="2026-07-19T05:00"', 'value="2026-07-20T06:30"',
+                       '<option value="email" selected>', '<option value="MENSAL" selected>'):
+            with self.subTest(trecho=trecho):
+                self.assertIn(trecho, html)
+        self.assertRegex(html, r'<option value="Importante"\s+selected>')
+        categoria_id = Categoria.query.first().id
+        self.assertRegex(html, r'<option value="%d"\s+selected>' % categoria_id)
+
+    def test_cadastro_recusado_volta_com_o_que_foi_digitado(self):
+        self._login()
+        self._confere_digitado(self._recusado('/cadastro_tarefa'))
+        self.assertEqual(0, Tarefa.query.filter_by(tarefa='Digitado agora').count())
+
+    def test_duplicacao_recusada_mantem_o_vinculo_e_depois_copia_as_etapas(self):
+        self._login()
+        etapa_id = V5EtapasCrudTestCase._criar_etapa(self, 'Etapa a copiar')
+        self.assertTrue(etapa_id)
+        html = self._recusado('/cadastro_tarefa', duplicate_id=str(self.tarefa_id))
+        self.assertIn(f'name="duplicate_id" value="{self.tarefa_id}"', html)
+        self.assertIn('Você está duplicando uma tarefa', html)
+
+        response = self.client.post('/cadastro_tarefa', data=self._form_tarefa(
+            tarefa='Copia corrigida', data_inicio='2026-07-18', duplicate_id=str(self.tarefa_id)))
+        self.assertEqual(302, response.status_code)
+        copia = Tarefa.query.filter_by(tarefa='Copia corrigida').one()
+        self.assertEqual(['Etapa a copiar'], [e.titulo for e in copia.etapas])
+
+    def test_edicao_recusada_volta_com_o_que_foi_digitado(self):
+        self._login()
+        html = self._recusado(f'/editar_tarefa/{self.tarefa_id}')
+        self._confere_digitado(html)
+        self.assertNotIn('value="Implantar novo servidor"', html)
+        db.session.expire_all()
+        self.assertEqual('Implantar novo servidor', db.session.get(Tarefa, self.tarefa_id).tarefa)
+
+    def test_edicao_sem_erro_mostra_a_tarefa_gravada(self):
+        self._login()
+        html = self.client.get(f'/editar_tarefa/{self.tarefa_id}').get_data(as_text=True)
+        self.assertIn('value="Implantar novo servidor"', html)
+        self.assertIn('value="2026-07-20"', html)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

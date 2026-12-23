@@ -62,7 +62,8 @@
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label for="data_meta" class="form-label">Data Meta *</label>
-                            <input type="date" class="form-control" id="data_meta" name="data_meta" required>
+                            <input type="date" class="form-control" id="data_meta" name="data_meta"
+                                value="{{ data_meta if data_meta else '' }}" required>
                             <small class="form-text text-muted">Quando você pretende terminar</small>
                         </div>
                     </div>
@@ -70,12 +71,14 @@
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label for="data_realizado" class="form-label">Data Realizado</label>
-                            <input type="date" class="form-control" id="data_realizado" name="data_realizado">
+                            <input type="date" class="form-control" id="data_realizado" name="data_realizado"
+                                value="{{ data_realizado if data_realizado else '' }}">
                             <small class="form-text text-muted">Preencha se já foi concluída</small>
                         </div>
                         <div class="col-md-6 mb-3">
                             <label for="hora_fim" class="form-label">Hora Fim</label>
-                            <input type="time" class="form-control" id="hora_fim" name="hora_fim">
+                            <input type="time" class="form-control" id="hora_fim" name="hora_fim"
+                                value="{{ hora_fim if hora_fim else '' }}">
                             <small class="form-text text-muted">Hora da data realizado</small>
                         </div>
                     </div>
@@ -137,6 +140,9 @@
                         </small>
                     </div>
 
+                    {% with tarefa_notif=None %}
+                    {% include '_notificacoes_tarefa.html' %}
+                    {% endwith %}
 
                     <div class="form-actions justify-content-between">
                         <a href="{{ next_url or url_for('lista_tarefas',

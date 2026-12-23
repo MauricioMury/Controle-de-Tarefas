@@ -37,8 +37,9 @@
     </div>
     <div class="card-body">
         <!-- Filtros -->
-        <form method="GET" action="{{ url_for('lista_tarefas') }}" class="mb-3">
-            <!-- Indicador de Filtros Ativos -->
+        <form method="GET" action="{{ url_for('lista_tarefas') }}" class="mb-3" id="formFiltros">
+            <!-- Indicador de Filtros Ativos (trocado pelo JS a cada filtragem) -->
+            <div id="filtrosAtivos">
             {% set filtros_ativos = [] %}
             {% if busca_filtro %}{% set _ = filtros_ativos.append('Busca: ' + busca_filtro) %}{% endif %}
             {% if categoria_filtro %}{% set _ = filtros_ativos.append('Categoria: ' + categoria_filtro) %}{% endif %}
@@ -62,6 +63,7 @@
                 </a>
             </div>
             {% endif %}
+            </div>
 
             <div class="row g-2">
                 <div class="col-md-4 mb-2">
@@ -71,11 +73,10 @@
                         <input type="text" class="form-control form-control-sm" id="busca" name="busca"
                             placeholder="Digite para buscar..." value="{{ busca_filtro }}"
                             autocomplete="off">
-                        {% if busca_filtro %}
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="btnLimparBusca" title="Limpar busca">
+                        <button type="button" class="btn btn-outline-secondary btn-sm{% if not busca_filtro %} d-none{% endif %}"
+                            id="btnLimparBusca" title="Limpar busca">
                             <i class="bi bi-x"></i>
                         </button>
-                        {% endif %}
                     </div>
                 </div>
                 <div class="col-md-8">
@@ -116,9 +117,6 @@
                                 value="{{ data_filtro }}">
                         </div>
                         <div class="col-md-2 d-flex align-items-end filter-actions">
-                            <button type="submit" class="btn btn-sm btn-primary">
-                                <i class="bi bi-funnel"></i> Filtrar
-                            </button>
                             <a href="{{ url_for('lista_tarefas', limpar=1, per_page=per_page) }}"
                                class="btn btn-sm btn-secondary">
                                 <i class="bi bi-x-circle"></i> Limpar
@@ -130,6 +128,8 @@
             <input type="hidden" name="per_page" value="{{ per_page }}">
         </form>
 
+        <!-- Resultado (trocado pelo JS a cada filtragem) -->
+        <div id="resultadoLista">
         <!-- Configuração de itens por página -->
         <div class="d-flex justify-content-between align-items-center mb-3">
             <form method="GET" action="{{ url_for('lista_tarefas') }}" class="d-flex align-items-center gap-2">
@@ -301,42 +301,92 @@
             </ul>
         </nav>
         {% endif %}
+        </div>
     </div>
 </div>
 
 {% block extra_js %}
 <script>
-// Ativar tooltips do Bootstrap
-var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
-var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
-    return new bootstrap.Tooltip(tooltipTriggerEl)
-})
+// Ativa os tooltips do Bootstrap dentro de um elemento
+function ativarTooltips(raiz) {
+    raiz.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+        new bootstrap.Tooltip(el);
+    });
+}
+ativarTooltips(document);
 
-// Debounce: submete o form 400ms após parar de digitar
-(function() {
+// Filtragem em tempo real: busca ao digitar (com espera) e combos ao escolher,
+// trocando só os filtros ativos e o resultado, sem recarregar a página.
+(function () {
+    var form = document.getElementById('formFiltros');
     var inputBusca = document.getElementById('busca');
-    var form = inputBusca ? inputBusca.closest('form') : null;
-    var timer = null;
-
-    if (inputBusca && form) {
-        inputBusca.addEventListener('input', function() {
-            clearTimeout(timer);
-            timer = setTimeout(function() {
-                var pageInputs = form.querySelectorAll('input[name="page"]');
-                pageInputs.forEach(function(el) { el.value = 1; });
-                form.submit();
-            }, 400);
-        });
-    }
-
-    // Botão X para limpar campo de busca
     var btnLimpar = document.getElementById('btnLimparBusca');
-    if (btnLimpar && inputBusca && form) {
-        btnLimpar.addEventListener('click', function() {
-            inputBusca.value = '';
-            form.submit();
-        });
+    var areaFiltros = document.getElementById('filtrosAtivos');
+    var areaResultado = document.getElementById('resultadoLista');
+    if (!form || !inputBusca || !areaFiltros || !areaResultado) return;
+
+    var timer = null;
+    var controle = null;
+
+    function montarUrl() {
+        // Sem "page": o servidor volta para a primeira página.
+        var params = new URLSearchParams(new FormData(form));
+        return form.action + '?' + params.toString();
     }
+
+    function atualizar() {
+        clearTimeout(timer);
+        btnLimpar.classList.toggle('d-none', inputBusca.value === '');
+        if (controle) controle.abort();  // descarta a resposta de uma busca anterior
+        controle = new AbortController();
+        var url = montarUrl();
+
+        fetch(url, { signal: controle.signal, credentials: 'same-origin' })
+            .then(function (resp) {
+                // Sessão expirada (redireciona ao login) ou erro: carrega a página normal.
+                if (!resp.ok || resp.redirected) throw new Error('recarregar');
+                return resp.text();
+            })
+            .then(function (html) {
+                var doc = new DOMParser().parseFromString(html, 'text/html');
+                var novoFiltros = doc.getElementById('filtrosAtivos');
+                var novoResultado = doc.getElementById('resultadoLista');
+                if (!novoFiltros || !novoResultado) throw new Error('recarregar');
+                areaResultado.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+                    var tip = bootstrap.Tooltip.getInstance(el);
+                    if (tip) tip.dispose();
+                });
+                areaFiltros.innerHTML = novoFiltros.innerHTML;
+                areaResultado.innerHTML = novoResultado.innerHTML;
+                ativarTooltips(areaResultado);
+                history.replaceState(null, '', url);
+            })
+            .catch(function (erro) {
+                if (erro.name !== 'AbortError') window.location.href = url;
+            });
+    }
+
+    inputBusca.addEventListener('input', function () {
+        clearTimeout(timer);
+        timer = setTimeout(atualizar, 300);
+    });
+
+    ['categoria', 'prioridade', 'status', 'data'].forEach(function (id) {
+        var campo = document.getElementById(id);
+        if (campo) campo.addEventListener('change', atualizar);
+    });
+
+    // Enter no campo de busca filtra na hora, sem recarregar.
+    form.addEventListener('submit', function (evento) {
+        evento.preventDefault();
+        atualizar();
+    });
+
+    btnLimpar.addEventListener('click', function () {
+        inputBusca.value = '';
+        atualizar();
+        inputBusca.focus();
+    });
 })();
 </script>
 {% endblock %}

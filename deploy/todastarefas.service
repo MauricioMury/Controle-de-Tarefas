@@ -1,0 +1,34 @@
+# Serviço systemd do Controle de Tarefas (VPS Hostinger).
+# Instalado pelo deploy/instalar.sh em /etc/systemd/system/todastarefas.service.
+#
+#   sudo systemctl status todastarefas
+#   sudo systemctl restart todastarefas
+#   sudo journalctl -u todastarefas -n 100
+
+[Unit]
+Description=Controle de Tarefas (Flask + Gunicorn)
+After=network.target
+
+[Service]
+User=todastarefas
+Group=todastarefas
+WorkingDirectory=/home/todastarefas/app
+# O .env é lido pelo próprio app.py (python-dotenv); não é preciso EnvironmentFile.
+ExecStart=/home/todastarefas/app/.venv/bin/gunicorn \
+    --workers 2 \
+    --bind 127.0.0.1:8000 \
+    --access-logfile - \
+    --error-logfile - \
+    app:app
+Restart=on-failure
+RestartSec=5
+
+# Endurecimento básico: o serviço só escreve na pasta do projeto.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/todastarefas/app/instance
+
+[Install]
+WantedBy=multi-user.target

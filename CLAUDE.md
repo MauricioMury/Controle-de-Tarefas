@@ -19,7 +19,7 @@ pip install -r requirements.txt                       # dependências (requireme
 .\.venv\Scripts\python.exe app.py                     # roda em http://0.0.0.0:5050 com debug=True
 
 # todos os testes (unittest; não há pytest nem linter configurados)
-.\.venv\Scripts\python.exe -m unittest tests_e2e_crud tests_e2e_security tests_e2e_visual
+.\.venv\Scripts\python.exe -m unittest tests_e2e_crud tests_e2e_security tests_mcp_tarefas tests_notificacoes tests_e2e_visual
 
 # um único teste
 .\.venv\Scripts\python.exe -m unittest tests_e2e_crud.V5EtapasCrudTestCase.test_editar_tarefa_altera_prioridade
@@ -63,7 +63,22 @@ Toda consulta precisa filtrar por `tenant_id` **e** `user_id` do usuário logado
 
 ### Notificações
 
-[notificacoes.py](notificacoes.py) (e-mail via SMTP, WhatsApp via CallMeBot) **não é importado por nenhum módulo hoje**, e o context processor fixa `notifications_enabled: False`. Os campos `notif_*` de `Tarefa` são gravados pelos formulários, mas nada dispara o envio, apesar do que diz o README.
+[notificacoes.py](notificacoes.py) (e-mail via SMTP, WhatsApp via CallMeBot) só é usado pelo script [enviar_notificacoes.py](enviar_notificacoes.py), fora do app web. O context processor ainda fixa `notifications_enabled: False`.
+
+- **Resumo da manhã** (Tarefa 4.3): `python enviar_notificacoes.py resumo --usuario <nome>` (`--previa` só mostra, `--forcar` reenvia). Vai por WhatsApp; se falhar ou faltar no perfil, por e-mail. `user.resumo_enviado_em` (data em São Paulo) impede repetir no mesmo dia. No PythonAnywhere o agendador usa UTC: 05:00 de São Paulo = 08:00 UTC.
+- **Lembretes por tarefa** (Tarefa 4.4): `python enviar_notificacoes.py lembretes [--usuario <nome>]`, de hora em hora. `notif_datetime_1/2` são gravados no horário de São Paulo sem fuso e comparados com o agora de São Paulo. Envia pelos canais de `notif_canal` para o perfil do dono e marca `notif_<canal>_enviada_<n>` por canal. Lembrete vencido há mais de 24 h (`JANELA_LEMBRETE`) não é enviado.
+- `NOTIF_EMAIL_REMETENTE`/`NOTIF_EMAIL_SENHA_APP` são lidas na hora do envio, porque o `.env` só é carregado ao importar `app.py`. Logs de envio não podem conter número, e-mail, apikey nem a mensagem da exceção (pode trazer a URL do CallMeBot).
+- Testes em [tests_notificacoes.py](tests_notificacoes.py), sempre com envio simulado (sem SMTP/HTTP real).
+
+### MCP local de tarefas
+
+[mcp_tarefas.py](mcp_tarefas.py) é um servidor MCP (stdio) registrado em [.mcp.json](.mcp.json) com as ferramentas `listar_categorias`, `listar_tarefas`, `ver_tarefa`, `criar_tarefa`, `alterar_tarefa` e `concluir_tarefa`. Ele não tem ferramenta de excluir.
+
+- Só roda com `APP_ENV=Desenvolvimento` e atua como o usuário de `MCP_USUARIO` (`.env`).
+- Cada chamada abre um contexto de requisição com o usuário logado e reaproveita os helpers de `routes.py`. Regra nova de tarefa entra em `routes.py`, não no MCP.
+- Usa o pacote `mcp` 2.x (`MCPServer`, não `FastMCP`). Instale com `pip install -r requirements-mcp.txt`, só localmente.
+- Erros de validação precisam virar `ToolError`, senão a mensagem não chega ao cliente.
+- Testes em [tests_mcp_tarefas.py](tests_mcp_tarefas.py); eles já estão no comando da suíte em "Comandos".
 
 ### Testes
 

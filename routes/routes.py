@@ -6,7 +6,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import case, func
 from sqlalchemy.orm import contains_eager
 
-from models import Categoria, Etapa, HistoricoEtapa, Tarefa, agora_utc, db
+from models import NOTIF_CANAIS, Categoria, Etapa, HistoricoEtapa, Tarefa, agora_utc, db
 
 
 STATUS_ETAPA_CRIADA = 'Criada'
@@ -46,14 +46,67 @@ POR_PAGINA_PADRAO = 10
 PARAMETROS_FILTRO_LISTA = ('categoria', 'prioridade', 'status', 'data', 'busca', 'per_page')
 
 
-def parse_notif_datetime(valor_str):
-    """Converte datetime-local ('YYYY-MM-DDTHH:MM') para datetime."""
+def parse_notif_datetime(valor_str, numero=None):
+    """Converte datetime-local ('YYYY-MM-DDTHH:MM', horario de Sao Paulo) para datetime sem fuso.
+
+    Vazio vira None. Valor invalido gera ValueError (antes virava None e apagava o lembrete em silencio).
+    Lembrete no passado e aceito (decisao de Mauricio, 2026-11-26).
+    """
     if not valor_str:
         return None
     try:
         return datetime.strptime(valor_str, '%Y-%m-%dT%H:%M')
     except ValueError:
-        return None
+        raise ValueError(f'Data e hora do lembrete {numero} inválidas.')
+
+
+CAMPOS_FORM_TAREFA = (
+    'tarefa', 'comentario', 'data_inicio', 'hora_inicio', 'data_meta', 'data_realizado', 'hora_fim',
+    'prioridade', 'recorrencia',
+)
+
+
+def valores_form_tarefa(origem):
+    """Valores do formulario de tarefa a partir do que foi enviado (URL do Duplicar ou POST recusado).
+
+    Assim, quando o cadastro ou a edicao recusa os dados, a tela volta com o que foi digitado.
+    """
+    valores = {campo: origem.get(campo, '') for campo in CAMPOS_FORM_TAREFA}
+    valores['categoria_id'] = origem.get('categoria_id', type=int)
+    valores['notif_canal'] = origem.get('notif_canal') or 'ambos'
+    valores['notif_1'] = origem.get('notif_datetime_1', '')
+    valores['notif_2'] = origem.get('notif_datetime_2', '')
+    return valores
+
+
+def valores_tarefa_salva(tarefa):
+    """Valores do formulario de edicao a partir da tarefa gravada."""
+    def fmt(valor, formato):
+        return valor.strftime(formato) if valor else ''
+
+    return {
+        'tarefa': tarefa.tarefa,
+        'comentario': tarefa.comentario or '',
+        'data_inicio': fmt(tarefa.data_inicio, '%Y-%m-%d'),
+        'hora_inicio': fmt(tarefa.hora_inicio, '%H:%M'),
+        'data_meta': fmt(tarefa.data_meta, '%Y-%m-%d'),
+        'data_realizado': fmt(tarefa.data_realizado, '%Y-%m-%d'),
+        'hora_fim': fmt(tarefa.hora_fim, '%H:%M'),
+        'prioridade': tarefa.prioridade,
+        'recorrencia': tarefa.recorrencia,
+        'categoria_id': tarefa.categoria_id,
+        'notif_canal': tarefa.notif_canal or 'ambos',
+        'notif_1': fmt(tarefa.notif_datetime_1, '%Y-%m-%dT%H:%M'),
+        'notif_2': fmt(tarefa.notif_datetime_2, '%Y-%m-%dT%H:%M'),
+    }
+
+
+def parse_notif_canal(valor):
+    """Canal vazio (ex.: Entrada rapida, que nao tem o campo) vira 'ambos'."""
+    canal = (valor or 'ambos').strip()
+    if canal not in NOTIF_CANAIS:
+        raise ValueError('Canal de notificação inválido.')
+    return canal
 
 
 def parse_date(valor_str):
@@ -496,8 +549,9 @@ def dados_tarefa_form():
         'recorrencia': request.form.get('recorrencia'),
         'categoria': categoria,
         'status': 'Concluída' if data_realizado else 'Pendente',
-        'notif_datetime_1': parse_notif_datetime(request.form.get('notif_datetime_1')),
-        'notif_datetime_2': parse_notif_datetime(request.form.get('notif_datetime_2')),
+        'notif_canal': parse_notif_canal(request.form.get('notif_canal')),
+        'notif_datetime_1': parse_notif_datetime(request.form.get('notif_datetime_1'), 1),
+        'notif_datetime_2': parse_notif_datetime(request.form.get('notif_datetime_2'), 2),
     }
 
 
@@ -518,6 +572,7 @@ def montar_tarefa(dados):
         status=dados['status'],
         tenant_id=get_current_tenant_id(),
         user_id=get_local_user_id(),
+        notif_canal=dados['notif_canal'],
         notif_datetime_1=dados['notif_datetime_1'],
         notif_email_enviada_1=False,
         notif_whatsapp_enviada_1=False,
@@ -541,7 +596,9 @@ def aplicar_dados_tarefa(tarefa, dados):
     tarefa.categoria_id = categoria.id
     tarefa.categoria_legado = categoria.nome
     tarefa.status = dados['status']
+    tarefa.notif_canal = dados['notif_canal']
 
+    # Mudar a data/hora do lembrete faz ele ser enviado de novo.
     if dados['notif_datetime_1'] != tarefa.notif_datetime_1:
         tarefa.notif_email_enviada_1 = False
         tarefa.notif_whatsapp_enviada_1 = False
@@ -784,6 +841,19 @@ def register_routes(app):
         filtros = filtros_da_sessao()
         next_url = destino_retorno()
 
+        def renderizar_cadastro():
+            # GET: valores da URL (Duplicar). POST recusado: o que foi digitado, inclusive o vinculo da duplicacao.
+            origem = request.form if request.method == 'POST' else request.args
+            duplicate_id = origem.get('duplicate_id') if request.method == 'POST' else origem.get('duplicate')
+            return render_template(
+                'cadastro_tarefa.html',
+                categorias=categorias,
+                duplicate_id=duplicate_id,
+                filtros=filtros,
+                next_url=next_url,
+                **valores_form_tarefa(origem),
+            )
+
         if request.method == 'POST':
             try:
                 dados = dados_tarefa_form()
@@ -794,9 +864,10 @@ def register_routes(app):
                     tarefa_origem = buscar_tarefa_ou_404(duplicate_id)
             except ValueError as e:
                 flash(str(e), 'danger')
-                return render_template('cadastro_tarefa.html', categorias=categorias, filtros=filtros, next_url=next_url)
+                return renderizar_cadastro()
             except Exception as e:
                 flash(f'Erro ao cadastrar tarefa: {str(e)}', 'danger')
+                return renderizar_cadastro()
             else:
                 try:
                     db.session.add(nova_tarefa)
@@ -813,22 +884,9 @@ def register_routes(app):
                 except Exception as e:
                     db.session.rollback()
                     flash(f'Erro ao cadastrar tarefa: {str(e)}', 'danger')
-                    return render_template('cadastro_tarefa.html', categorias=categorias, filtros=filtros, next_url=next_url)
+                    return renderizar_cadastro()
 
-        return render_template(
-            'cadastro_tarefa.html',
-            categorias=categorias,
-            duplicate_id=request.args.get('duplicate'),
-            tarefa=request.args.get('tarefa', ''),
-            comentario=request.args.get('comentario', ''),
-            data_inicio=request.args.get('data_inicio', ''),
-            hora_inicio=request.args.get('hora_inicio', ''),
-            prioridade=request.args.get('prioridade', ''),
-            recorrencia=request.args.get('recorrencia', ''),
-            categoria_id=request.args.get('categoria_id', type=int),
-            filtros=filtros,
-            next_url=next_url,
-        )
+        return renderizar_cadastro()
 
     @app.route('/lista_tarefas')
     @login_required
@@ -911,10 +969,11 @@ def register_routes(app):
         categorias = categorias_do_usuario()
         next_url = destino_retorno()
 
-        def renderizar_edicao():
+        def renderizar_edicao(valores):
             return render_template(
                 'editar_tarefa.html',
                 tarefa=tarefa,
+                v=valores,
                 categorias=categorias,
                 progresso=calcular_progresso_tarefa(tarefa),
                 filtros=filtros_da_sessao(),
@@ -932,12 +991,13 @@ def register_routes(app):
             except ValueError as e:
                 db.session.rollback()
                 flash(str(e), 'danger')
-                return renderizar_edicao()
+                return renderizar_edicao(valores_form_tarefa(request.form))
             except Exception as e:
                 db.session.rollback()
                 flash(f'Erro ao atualizar tarefa: {str(e)}', 'danger')
+                return renderizar_edicao(valores_form_tarefa(request.form))
 
-        return renderizar_edicao()
+        return renderizar_edicao(valores_tarefa_salva(tarefa))
 
     @app.route('/duplicar_tarefa/<int:id>')
     @login_required
@@ -955,6 +1015,7 @@ def register_routes(app):
             prioridade=tarefa.prioridade,
             recorrencia=tarefa.recorrencia,
             categoria_id=tarefa.categoria_id,
+            notif_canal=tarefa.notif_canal,  # o canal e copiado; os lembretes, nao
             next=destino_retorno(),
         ))
 
