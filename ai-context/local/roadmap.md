@@ -43,6 +43,7 @@ Status permitidos: `PENDENTE`, `ANDAMENTO`, `CONCLUÍDO`.
 | 4 | Notificações | Religar o cadastro de lembretes na tarefa e o disparo por e-mail e WhatsApp | ANDAMENTO (4.4 concluída; próxima: 4.5) | 5.2.0 (prevista) |
 | 5 | Qualidade e dados | Corrigir status com acentuação corrompida, o `DeprecationWarning` de `datetime.utcnow()` e a hora das etapas em UTC | CONCLUÍDO | 5.1.1 |
 | 6 | MCP local de tarefas | Claude Code consulta, cria, altera e conclui tarefas no banco de desenvolvimento | CONCLUÍDO | — (não muda o app) |
+| 7 | Migração para a Hostinger | Tirar o site da PythonAnywhere e levá-lo para um VPS da Hostinger, com os dados atuais | ANDAMENTO (7.1 concluída; próxima: 7.2) | — |
 
 ## Decisões vigentes
 
@@ -192,6 +193,47 @@ CONCLUÍDO em 2026-11-20 10:56 (versão 5.1.1). Evidências em `roadmap-historic
 ## Etapa 6 — MCP local de tarefas
 
 CONCLUÍDO em 2026-12-20 18:49 (ferramenta de desenvolvimento, sem versão do app). Evidências em `roadmap-historico.md`.
+
+---
+
+## Etapa 7 — Migração para a Hostinger
+
+- Status: ANDAMENTO
+- Início: 2026-12-22 22:29
+- Término: —
+
+### Decisões (Mauricio, 2026-12-22)
+
+- Sair da PythonAnywhere e ir para a **Hostinger**, por custo. Hospedagem compartilhada não roda Flask; o destino é um **VPS** (KVM 1, Ubuntu 24.04).
+- **Código direto do GitHub** (branch `main`); nada de código vem da PythonAnywhere.
+- **Manter os dados atuais**: o `instance/tarefas.db` de produção (fora do git) é baixado da PythonAnywhere e copiado para o VPS. As migrações (`init_db`) atualizam o banco.
+- Domínio no **Registro.br**: só os registros `A` passam a apontar para o IP do VPS; o domínio não é transferido.
+- A PythonAnywhere só é cancelada depois de alguns dias com o site novo estável.
+- Ordem das etapas: a Tarefa 4.5 (agendamento das notificações em produção) passa a ser feita no VPS, dentro da Tarefa 7.3, e não mais na PythonAnywhere.
+
+### Tarefa 7.1 — Arquivos de deploy
+
+- Status: CONCLUÍDO
+- Início: 2026-12-22 22:29
+- Término: 2026-12-23 11:34
+- Escopo: `deploy/todastarefas.service` (Gunicorn, 2 workers, `127.0.0.1:8000`), `deploy/nginx-todastarefas.conf`, `deploy/instalar.sh` (idempotente: pacotes, firewall, usuário `todastarefas`, deploy key só de leitura, clone/pull da `main`, `.venv`, `.env` com `SECRET_KEY` nova, backup + `init_db`, serviço, Nginx e crontab), `deploy/crontab.txt` (resumo às 08:00 UTC, lembretes a cada 10 min, backup diário por 30 dias) e `deploy/GUIA-HOSTINGER.md`. `gunicorn==23.0.0` no `requirements.txt`.
+- Testes: `bash -n deploy/instalar.sh` ok (2026-12-22). Execução real no VPS na Tarefa 7.2.
+- Validação do banco de produção (2026-12-23), cópia baixada da PythonAnywhere: `integrity_check` ok, `foreign_key_check` sem erros, senhas todas com hash, `tenant_id` preenchido e coerente com o dono, etapas sem status inválido nem ordem duplicada. Contagens: 4 usuários, 37 categorias, 494 tarefas (todas do usuário `Mauricio`, o do crontab), 279 etapas, 3402 históricos. Faltavam só `user.resumo_enviado_em` e `tarefa.notif_canal`; o `init_db()` completo, rodado numa cópia local, criou as duas sem mudar os dados, e as páginas principais abriram sem erro para os 4 usuários. No VPS, o passo 6 do `instalar.sh` deve mostrar `tarefas: 494`.
+
+### Tarefa 7.2 — Instalação no VPS e teste pelo IP
+
+- Status: PENDENTE
+- Escopo: PR com a pasta `deploy/` para a `main`; banco baixado da PythonAnywhere para `instance/Backups/`; VPS contratado; passos 3 a 6 do guia. Conferir login, total de tarefas, edição e rodapé pelo IP.
+
+### Tarefa 7.3 — Virada do domínio, HTTPS e notificações
+
+- Status: PENDENTE
+- Escopo: passos 7 a 9 do guia: DNS no Registro.br, Certbot, `SESSION_COOKIE_SECURE=True`, credenciais de e-mail no `.env`, resumo e lembretes conferidos em produção (absorve a Tarefa 4.5).
+
+### Tarefa 7.4 — Desligar a PythonAnywhere
+
+- Status: PENDENTE
+- Escopo: depois de alguns dias estável, última cópia do banco, desativar Web App e Tasks, cancelar o plano. Atualizar `CLAUDE.md` e as decisões vigentes deste roadmap (hoje descrevem a PythonAnywhere).
 
 ---
 

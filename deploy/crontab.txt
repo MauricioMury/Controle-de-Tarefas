@@ -1,0 +1,23 @@
+# Agendamentos do usuário todastarefas (VPS Hostinger).
+# Instalado pelo deploy/instalar.sh com: crontab -u todastarefas deploy/crontab.txt
+# Conferir com: sudo crontab -u todastarefas -l
+#
+# O servidor fica em UTC. São Paulo não tem horário de verão desde 2019,
+# então 05:00 em São Paulo = 08:00 UTC o ano todo.
+#
+# Os resumos e lembretes só funcionam depois de NOTIF_EMAIL_REMETENTE e
+# NOTIF_EMAIL_SENHA_APP no .env (e-mail) e do WhatsApp configurado no perfil.
+
+SHELL=/bin/bash
+APP=/home/todastarefas/app
+PY=/home/todastarefas/app/.venv/bin/python
+
+# Resumo da manhã: 05:00 em São Paulo.
+0 8 * * * cd $APP && $PY enviar_notificacoes.py resumo --usuario Mauricio >> $APP/instance/logs/resumo.log 2>&1
+
+# Lembretes por tarefa: a cada 10 minutos (na PythonAnywhere era de hora em hora).
+# O envio é marcado por canal, então rodar com frequência não repete mensagens.
+*/10 * * * * cd $APP && $PY enviar_notificacoes.py lembretes >> $APP/instance/logs/lembretes.log 2>&1
+
+# Backup diário do banco às 03:00 em São Paulo (06:00 UTC), guardando 30 dias.
+0 6 * * * sqlite3 $APP/instance/tarefas.db ".backup '$APP/instance/Backups/tarefas-diario-$(date +\%Y\%m\%d).db'" && find $APP/instance/Backups -name 'tarefas-diario-*.db' -mtime +30 -delete
